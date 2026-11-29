@@ -24,6 +24,12 @@ from pfc_headless.instance import (
     update_instance,
 )
 from pfc_headless.project import Project, init_project
+from pfc_headless.runtime_monitor import (
+    brake_operation,
+    classify,
+    probe_operation,
+    runtime_event,
+)
 from pfc_headless.task_watchdog import diagnose as diagnose_task
 from pfc_headless.task_watchdog import diagnose_to_file as diagnose_task_to_file
 from pfc_headless.simulation import (
@@ -196,6 +202,28 @@ def build_parser() -> argparse.ArgumentParser:
     run_recover.add_argument("--run-id", required=True)
     run_recover.add_argument("--reason", required=True)
     run_recover.add_argument("--chunk-frames", type=int, default=10)
+    # PFCI-ARCH-6.0: HL live runtime monitoring / emergency braking.
+    run_probe = run_sub.add_parser("probe")
+    run_probe.add_argument("--project", required=True)
+    run_probe.add_argument("--run-id", required=True)
+    run_probe.add_argument("--json-out", default=None)
+    run_monitor = run_sub.add_parser("monitor")
+    run_monitor.add_argument("--project", required=True)
+    run_monitor.add_argument("--run-id", required=True)
+    run_monitor.add_argument("--snapshot", required=True,
+                             help="Path to a JSON runtime snapshot from a probe result")
+    run_monitor.add_argument("--thresholds", default=None,
+                             help="Optional JSON object of classification thresholds")
+    run_monitor.add_argument("--emit-event", action="store_true",
+                             help="Also emit a spec 8.3 runtime_event envelope")
+    run_monitor.add_argument("--research-task-id", default="")
+    run_monitor.add_argument("--json-out", default=None)
+    run_brake = run_sub.add_parser("brake")
+    run_brake.add_argument("--project", required=True)
+    run_brake.add_argument("--run-id", required=True)
+    run_brake.add_argument("--verdict", required=True,
+                           help="Path to the L3 verdict JSON from `run monitor`")
+    run_brake.add_argument("--json-out", default=None)
 
     data = domains.add_parser("data")
     data_sub = data.add_subparsers(dest="command", required=True)
@@ -490,6 +518,34 @@ def main() -> int:
                     chunk_frames=args.chunk_frames,
                 )
             )
+            return 0
+        # PFCI-ARCH-6.0: live runtime monitoring and emergency braking.
+        if args.command == "probe":
+            result = probe_operation(project, args.run_id)
+            if args.json_out:
+                atomic_write_json(Path(args.json_out), result)
+            _print(result)
+            return 0
+        if args.command == "monitor":
+            snapshot = read_json(Path(args.snapshot))
+            thresholds = read_json(Path(args.thresholds)) if args.thresholds else None
+            verdict = classify(snapshot, thresholds=thresholds)
+            result: dict[str, Any] = dict(verdict)
+            if args.emit_event:
+                result["runtime_event"] = runtime_event(
+                    project, args.run_id, verdict,
+                    research_task_id=args.research_task_id,
+                )
+            if args.json_out:
+                atomic_write_json(Path(args.json_out), result)
+            _print(result)
+            return 0
+        if args.command == "brake":
+            verdict = read_json(Path(args.verdict))
+            result = brake_operation(project, args.run_id, verdict)
+            if args.json_out:
+                atomic_write_json(Path(args.json_out), result)
+            _print(result)
             return 0
     if args.domain == "data":
         report = write_verification_report(args.package, args.json_out)

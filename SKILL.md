@@ -1,6 +1,6 @@
 ---
 name: pfc-headless
-description: Manage PFC2D/PFC3D Console environments, instances, projects, simulation Runs, embedded data capture, immutable standardized delivery and analysis-feedback reruns through itasca-mcp. Use for PFC 无头运行、Console 环境发现、Bridge/MCP 连接验证、任务中断恢复、原始数据质检、标准数据包交付或反馈再仿真.
+description: Manage PFC2D/PFC3D Console environments, instances, projects, simulation Runs, live runtime monitoring and emergency braking, embedded data capture, immutable standardized delivery and analysis-feedback reruns through itasca-mcp. Use for PFC 无头运行、Console 环境发现、Bridge/MCP 连接验证、运行时实时监测与异常刹车、任务中断恢复、原始数据质检、标准数据包交付或反馈再仿真.
 metadata:
   short-description: Traceable PFC Console simulation and data production
 ---
@@ -90,6 +90,18 @@ layer; `itasca-mcp` and `itasca-mcp-bridge` remain the execution layer, while
    `run record-status` / `run record-interrupt` to persist returned evidence.
    Finalize only completed Runs with `run finalize`; reconcile partial data
    with `run recover`.
+
+   **Live runtime monitoring and emergency braking (PFCI-ARCH-6.0)**: HL is the
+   sole authority for run control. While a task is cycling, use `run probe` to
+   obtain an `itasca_execute_code` descriptor that reads live model state
+   (`itasca.cycle/mech_age/ball.count/contact.count/ballarray.force_unbal`)
+   without stopping the task; feed the returned snapshot into `run monitor`
+   for L0-L3 classification, and on L3 use `run brake` to obtain the
+   `itasca_interrupt_task` emergency-brake descriptor. HL saves evidence and
+   emits a `runtime_event`; scientific cause attribution belongs to RE and
+   user notification/authorization belongs to IT. HL never attributes a cause
+   or asks the user directly. See
+   `reports/HL_ROLE_AND_MONITORING_PFCI_ARCH_6_0.md`.
 
 6. **Data Collector**
 

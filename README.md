@@ -247,3 +247,27 @@ See `reports/VALIDATION_REPORT.md`, `reports/CAPABILITY_MATRIX.md`,
 `CONSOLE_ACCEPTANCE.md` and `DATA_INTEGRITY_REPORT.md` for the distinction
 between unit tests, simulated tests and real PFC acceptance.
 
+## Live runtime monitoring and emergency braking (PFCI-ARCH-6.0)
+
+This local copy (`pfc-headless-local`) adds HL-side live monitoring on top of
+the original headless workflow. The role split follows PFCI-ARCH-6.0: HL owns
+run control and operational severity classification plus braking; RE owns
+scientific anomaly attribution; IT owns user notification and authorization.
+
+```powershell
+# 1) live state probe descriptor (Host runs itasca_execute_code while cycling)
+& "<python>" "<skill>\scripts\headless.py" run probe --project "<proj>" --run-id "<run>" --json-out probe.json
+
+# 2) classify a returned snapshot into L0..L3 (optionally emit a runtime_event)
+& "<python>" "<skill>\scripts\headless.py" run monitor --project "<proj>" --run-id "<run>" --snapshot snapshot.json --emit-event --research-task-id "<task>" --json-out verdict.json
+
+# 3) on L3 only, build the emergency-brake descriptor (Host runs itasca_interrupt_task)
+& "<python>" "<skill>\scripts\headless.py" run brake --project "<proj>" --run-id "<run>" --verdict verdict.json --json-out brake.json
+```
+
+The probe reads documented PFC Python APIs (`itasca.cycle`, `mech_age`,
+`ball.count`, `contact.count`, `ballarray.force_unbal`) via itasca-mcp's live
+REPL. All commands emit JSON operation descriptors (`AGENT_ACTION_REQUIRED`);
+the skill never calls MCP or another skill directly. Full design and
+verification: `reports/HL_ROLE_AND_MONITORING_PFCI_ARCH_6_0.md`.
+
